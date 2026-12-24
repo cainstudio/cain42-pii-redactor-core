@@ -3,7 +3,7 @@ requires = ["setuptools>=68","wheel"]
 build-backend = "setuptools.build_meta"
 [project]
 name = "cain42-pii-redactor-core"
-version = "0.2.0"
+version = "0.3.0"
 description = "PII redaction for agent inputs/outputs (open-core)."
 readme = "README.md"
 requires-python = ">=3.10"

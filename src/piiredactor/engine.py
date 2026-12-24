@@ -3,7 +3,10 @@ from __future__ import annotations
 import re, unicodedata
 
 _SEP = r'[ .\-/]?'
+_AT, _DOT = r'\s{0,3}[\[({]\s?at\s?[\])}]\s{0,3}', r'(?:\.|\s{0,3}[\[({]\s?dot\s?[\])}]\s{0,3})'
 PATTERNS = [
+    ('EMAIL', re.compile(rf'(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{{1,64}}{_AT}[A-Za-z0-9-]{{1,63}}(?:{_DOT}[A-Za-z0-9-]{{1,63}}){{1,5}}', re.I)),
+    ('ACCESS_KEY', re.compile(r'(?<![A-Za-z0-9])(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Za-z0-9])')),
     ('EMAIL', re.compile(r'(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63})*\.[A-Za-z]{2,24}')),
     ('CREDIT_CARD', re.compile(r'(?<!\d)\d(?:[ .\-]{0,2}\d){12,18}(?!\d)')),
     ('SSN', re.compile(rf'(?<!\d)\d{{3}}{_SEP}\d{{2}}{_SEP}\d{{4}}(?!\d)')),
