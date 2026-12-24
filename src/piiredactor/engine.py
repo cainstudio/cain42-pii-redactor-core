@@ -1,18 +1,35 @@
+"""Pattern-based redaction. It finds common formats only; a clean result does not mean the text holds no personal data."""
 from __future__ import annotations
-import re
+import re, unicodedata
 
+_SEP = r'[ .\-/]?'
 PATTERNS = [
-    ('EMAIL', re.compile(r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b')),
-    ('SSN', re.compile(r'\b\d{3}-\d{2}-\d{4}\b')),
-    ('CREDIT_CARD', re.compile(r'\b(?:\d[ -]*?){13,16}\b')),
-    ('PHONE', re.compile(r'\b(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b')),
+    ('EMAIL', re.compile(r'(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63})*\.[A-Za-z]{2,24}')),
+    ('CREDIT_CARD', re.compile(r'(?<!\d)\d(?:[ .\-]{0,2}\d){12,18}(?!\d)')),
+    ('SSN', re.compile(rf'(?<!\d)\d{{3}}{_SEP}\d{{2}}{_SEP}\d{{4}}(?!\d)')),
+    ('PHONE', re.compile(r'(?<!\d)(?:\+?\d{1,3}[-. ]?)?\(?\d{3}\)?[-. ]{0,2}\d{3}[-. ]?\d{4}(?!\d)')),
 ]
+_DASH = dict.fromkeys(map(ord, '\u2010\u2011\u2012\u2013\u2014\u2212'), '-')
 
-def redact(text:str) -> dict:
-    redacted=text
-    findings=[]
+def _plain(text: str):
+    """The text without look-alike digits, odd dashes and invisible characters, and where each character came from."""
+    out, where = [], []
+    for i, ch in enumerate(text):
+        if unicodedata.category(ch) in ('Cf', 'Mn'): continue
+        for c in unicodedata.normalize('NFKC', ch).translate(_DASH):
+            if c.isdecimal(): c = str(unicodedata.decimal(c))
+            out.append(' ' if c.isspace() else c); where.append(i)
+    return ''.join(out), where
+
+def redact(text: str) -> dict:
+    """Return {'ok', 'findings', 'redacted'}. Findings give type and position, never the personal data itself."""
+    if not isinstance(text, str): raise TypeError('text must be a string')
+    plain, where = _plain(text); taken = []
     for name, rx in PATTERNS:
-        for m in rx.finditer(text):
-            findings.append({'type':name,'match':m.group(0)})
-            redacted = redacted.replace(m.group(0), f'[{name}]')
-    return {'ok':len(findings)==0,'findings':findings,'redacted':redacted}
+        for m in rx.finditer(plain):
+            a, b = where[m.start()], where[m.end() - 1] + 1
+            if all(b <= x or a >= y for x, y, _ in taken): taken.append((a, b, name))
+    out, at = [], 0
+    for a, b, name in sorted(taken):
+        out += [text[at:a], f'[{name}]']; at = b
+    return {'ok': not taken, 'findings': [{'type': n, 'start': a, 'end': b} for a, b, n in sorted(taken)], 'redacted': ''.join(out) + text[at:]}
